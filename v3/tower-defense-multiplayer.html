@@ -1,0 +1,1297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, maximum-scale=1.0, minimum-scale=1.0">
+    <title>Tower Defense Game - Multiplayer</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background: #222;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            font-family: monospace;
+        }
+        #game-container {
+            background: #333;
+            padding: 10px;
+            border: 2px solid #555;
+        }
+        #ui {
+            color: white;
+            margin-top: 10px;
+            text-align: center;
+        }
+        .player-info {
+            margin-bottom: 10px;
+            padding: 10px;
+            border: 1px solid #666;
+            background: #444;
+            text-align: center;
+        }
+        .player2-info {
+            margin-bottom: 10px;
+            padding: 10px;
+            border: 1px solid #666;
+            background: #444;
+            text-align: center;
+            transform: rotate(180deg);
+        }
+        .controls-info {
+            margin-top: 10px;
+            padding: 5px;
+            font-size: 12px;
+        }
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/phaser@3.70.0/dist/phaser.min.js"></script>
+</head>
+<body>
+    <div id="game-container">
+        <div class="player2-info">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <div style="text-align: left;">
+                    Bank: <span id="opponent-money">50</span><br>
+                    Income: <span id="opponent-income">0</span>
+                </div>
+                <div style="text-align: right;">
+                    <strong>Send Enemy:</strong><br>
+                    <button onclick="spawnEnemyManually('player', 'light')" style="background: #87CEEB; color: black; border: none; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 10px; line-height: 1.1; margin-right: 3px;">
+                        Cost: 5<br>
+                        Stock: <span id="opponent-enemy-limit-btn">0</span>/15 (2s)<br>
+                        Health: 2<br>
+                        Income: +2
+                    </button>
+                    <button onclick="spawnEnemyManually('player', 'heavy')" style="background: #ff0000; color: white; border: none; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 10px; line-height: 1.1; margin-right: 3px;">
+                        Cost: 25<br>
+                        Stock: <span id="opponent-heavy-enemy-limit-btn">0</span>/5 (10s)<br>
+                        Health: 10<br>
+                        Income: +5
+                    </button>
+                    <button onclick="spawnEnemyManually('player', 'tank')" style="background: #000000; color: white; border: none; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 10px; line-height: 1.1;">
+                        Cost: 100<br>
+                        Stock: <span id="opponent-tank-enemy-limit-btn">0</span>/2 (20s)<br>
+                        Health: 50<br>
+                        Income: +25
+                    </button>
+                </div>
+            </div>
+        </div>
+        
+        <div id="game"></div>
+        
+        <div id="ui">
+            <div class="player-info">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <div style="text-align: left;">
+                        Bank: <span id="money">50</span><br>
+                        Income: <span id="income">0</span>
+                    </div>
+                    <div style="text-align: right;">
+                        <strong>Send Enemy:</strong><br>
+                        <button onclick="spawnEnemyManually('opponent', 'light')" style="background: #87CEEB; color: black; border: none; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 10px; line-height: 1.1; margin-right: 3px;">
+                            Cost: 5<br>
+                            Stock: <span id="enemy-limit-btn">0</span>/15 (2s)<br>
+                            Health: 2<br>
+                            Income: +2
+                        </button>
+                        <button onclick="spawnEnemyManually('opponent', 'heavy')" style="background: #ff0000; color: white; border: none; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 10px; line-height: 1.1; margin-right: 3px;">
+                            Cost: 25<br>
+                            Stock: <span id="heavy-enemy-limit-btn">0</span>/5 (10s)<br>
+                            Health: 10<br>
+                            Income: +5
+                        </button>
+                        <button onclick="spawnEnemyManually('opponent', 'tank')" style="background: #000000; color: white; border: none; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 10px; line-height: 1.1;">
+                            Cost: 100<br>
+                            Stock: <span id="tank-enemy-limit-btn">0</span>/2 (20s)<br>
+                            Health: 50<br>
+                            Income: +25
+                        </button>
+                    </div>
+                </div>
+            </div>
+            
+            <div style="text-align: center; margin: 10px;">
+                <button onclick="location.reload()" style="font-size: 14px; padding: 8px 16px; background: #ff4444; color: white; border: none; border-radius: 4px; cursor: pointer;">Restart Game</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        class TowerDefenseGame extends Phaser.Scene {
+            constructor() {
+                super({ key: 'TowerDefenseGame' });
+                this.lives = 10;
+                this.money = 50;
+                this.income = 0;
+                this.opponentLives = 10;
+                this.opponentMoney = 50;
+                this.opponentIncome = 0;
+                this.enemies = [];
+                this.opponentEnemies = [];
+                this.towers = [];
+                this.opponentTowers = [];
+                this.bullets = [];
+                this.opponentBullets = [];
+                this.enemySpeed = 50;
+                this.towerCost = 20;
+                
+                // Income timer tracking
+                this.incomeTimer = 0;
+                this.incomeInterval = 15000; // 15 seconds
+                
+                // Enemy send limits - starts at 0, regenerates over time
+                this.enemyLimitMax = 15;
+                this.enemyLimitCurrent = 0;
+                this.opponentEnemyLimitCurrent = 0;
+                this.enemyLimitTimer = 0;
+                this.enemyLimitInterval = 2000; // 2 seconds
+
+                // Heavy enemy send limits
+                this.heavyEnemyLimitMax = 5;
+                this.heavyEnemyLimitCurrent = 0;
+                this.opponentHeavyEnemyLimitCurrent = 0;
+                this.heavyEnemyLimitTimer = 0;
+                this.heavyEnemyLimitInterval = 10000; // 10 seconds
+
+                // Tank enemy send limits
+                this.tankEnemyLimitMax = 2;
+                this.tankEnemyLimitCurrent = 0;
+                this.opponentTankEnemyLimitCurrent = 0;
+                this.tankEnemyLimitTimer = 0;
+                this.tankEnemyLimitInterval = 20000; // 20 seconds
+
+                // Button cooldown tracking
+                this.buttonCooldownTime = 300; // 0.3 seconds in milliseconds
+                this.lightButtonCooldown = 0;
+                this.heavyButtonCooldown = 0;
+                this.tankButtonCooldown = 0;
+                this.opponentLightButtonCooldown = 0;
+                this.opponentHeavyButtonCooldown = 0;
+                this.opponentTankButtonCooldown = 0;
+                
+                // Player path (bottom half)
+                this.path = [
+                    { x: 0, y: 320 },
+                    { x: 300, y: 320 },
+                    { x: 300, y: 240 },
+                    { x: 600, y: 240 }
+                ];
+
+                // Opponent path (top half, true mirror - moved higher)
+                this.opponentPath = [
+                    { x: 0, y: 60 },
+                    { x: 300, y: 60 },
+                    { x: 300, y: 140 },
+                    { x: 600, y: 140 }
+                ];
+            }
+
+            preload() {
+                // Create simple pixel art sprites
+                this.createPixelSprites();
+            }
+
+            create() {
+                // Create path visualization
+                this.drawPath();
+                this.drawOpponentPath();
+
+                // Add dividing line (back to middle)
+                this.add.graphics()
+                    .lineStyle(2, 0xffffff)
+                    .lineBetween(0, 200, 600, 200);
+
+                // Create health bars
+                this.createHealthBars();
+
+                // Create income progress bar background (back to middle position)
+                this.incomeBarBg = this.add.graphics();
+                this.incomeBarBg.fillStyle(0x333333);
+                this.incomeBarBg.fillRect(150, 190, 150, 15);
+                this.incomeBarBg.lineStyle(2, 0xffffff);
+                this.incomeBarBg.strokeRect(150, 190, 150, 15);
+
+                // Create income progress bar fill
+                this.incomeBarFill = this.add.graphics();
+
+                // Add income bar label inside the bar
+                this.add.text(225, 197.5, 'Income Timer', {
+                    fontSize: '10px',
+                    fill: '#000000',
+                    fontFamily: 'monospace'
+                }).setOrigin(0.5);
+
+                // Create game duration display
+                this.gameDurationBg = this.add.graphics();
+                this.gameDurationBg.fillStyle(0x333333);
+                this.gameDurationBg.fillRect(320, 190, 130, 15);
+                this.gameDurationBg.lineStyle(2, 0xffffff);
+                this.gameDurationBg.strokeRect(320, 190, 130, 15);
+
+                // Add game duration text
+                this.gameDurationText = this.add.text(385, 197.5, '0:00', {
+                    fontSize: '12px',
+                    fill: '#ffffff',
+                    fontFamily: 'monospace'
+                }).setOrigin(0.5);
+
+                // Handle tower placement
+                this.input.on('pointerdown', this.placeTower, this);
+
+                // Update UI
+                this.updateUI();
+
+                // Record game start time
+                this.gameStartTime = this.time.now;
+            }
+
+            createPixelSprites() {
+                // Create enemy sprite (light blue 16x16 square)
+                const enemyGraphics = this.add.graphics();
+                enemyGraphics.fillStyle(0x87CEEB);
+                enemyGraphics.fillRect(0, 0, 16, 16);
+                enemyGraphics.generateTexture('enemy', 16, 16);
+                enemyGraphics.destroy();
+
+                // Create opponent enemy sprite (light blue 16x16 square)
+                const opponentEnemyGraphics = this.add.graphics();
+                opponentEnemyGraphics.fillStyle(0x87CEEB);
+                opponentEnemyGraphics.fillRect(0, 0, 16, 16);
+                opponentEnemyGraphics.generateTexture('opponent-enemy', 16, 16);
+                opponentEnemyGraphics.destroy();
+
+                // Create heavy enemy sprite (red 16x16 square)
+                const heavyEnemyGraphics = this.add.graphics();
+                heavyEnemyGraphics.fillStyle(0xff0000);
+                heavyEnemyGraphics.fillRect(0, 0, 16, 16);
+                heavyEnemyGraphics.generateTexture('heavy-enemy', 16, 16);
+                heavyEnemyGraphics.destroy();
+
+                // Create opponent heavy enemy sprite (red 16x16 square)
+                const opponentHeavyEnemyGraphics = this.add.graphics();
+                opponentHeavyEnemyGraphics.fillStyle(0xff0000);
+                opponentHeavyEnemyGraphics.fillRect(0, 0, 16, 16);
+                opponentHeavyEnemyGraphics.generateTexture('opponent-heavy-enemy', 16, 16);
+                opponentHeavyEnemyGraphics.destroy();
+
+                // Create tank enemy sprite (black 16x16 square)
+                const tankEnemyGraphics = this.add.graphics();
+                tankEnemyGraphics.fillStyle(0x000000);
+                tankEnemyGraphics.fillRect(0, 0, 16, 16);
+                tankEnemyGraphics.generateTexture('tank-enemy', 16, 16);
+                tankEnemyGraphics.destroy();
+
+                // Create opponent tank enemy sprite (black 16x16 square)
+                const opponentTankEnemyGraphics = this.add.graphics();
+                opponentTankEnemyGraphics.fillStyle(0x000000);
+                opponentTankEnemyGraphics.fillRect(0, 0, 16, 16);
+                opponentTankEnemyGraphics.generateTexture('opponent-tank-enemy', 16, 16);
+                opponentTankEnemyGraphics.destroy();
+
+                // Create tower sprite (red 20x20 square with black border)
+                const towerGraphics = this.add.graphics();
+                towerGraphics.fillStyle(0xff0000);
+                towerGraphics.fillRect(0, 0, 20, 20);
+                towerGraphics.lineStyle(2, 0x000000);
+                towerGraphics.strokeRect(0, 0, 20, 20);
+                towerGraphics.generateTexture('tower', 20, 20);
+                towerGraphics.destroy();
+
+                // Create opponent tower sprite (red 20x20 square with black border)
+                const opponentTowerGraphics = this.add.graphics();
+                opponentTowerGraphics.fillStyle(0xff0000);
+                opponentTowerGraphics.fillRect(0, 0, 20, 20);
+                opponentTowerGraphics.lineStyle(2, 0x000000);
+                opponentTowerGraphics.strokeRect(0, 0, 20, 20);
+                opponentTowerGraphics.generateTexture('opponent-tower', 20, 20);
+                opponentTowerGraphics.destroy();
+
+                // Create bullet sprite (yellow 4x4 square)
+                const bulletGraphics = this.add.graphics();
+                bulletGraphics.fillStyle(0xffff00);
+                bulletGraphics.fillRect(0, 0, 4, 4);
+                bulletGraphics.generateTexture('bullet', 4, 4);
+                bulletGraphics.destroy();
+
+                // Create path tile (white 20x20 square)
+                const pathGraphics = this.add.graphics();
+                pathGraphics.fillStyle(0xffffff);
+                pathGraphics.fillRect(0, 0, 20, 20);
+                pathGraphics.generateTexture('path', 20, 20);
+                pathGraphics.destroy();
+            }
+
+            processIncome() {
+                // Add income to money every 15 seconds
+                this.money += this.income;
+                this.opponentMoney += this.opponentIncome;
+                this.updateUI();
+            }
+
+            updateIncomeTimer(delta) {
+                this.incomeTimer += delta;
+                
+                if (this.incomeTimer >= this.incomeInterval) {
+                    // Process income and reset timer
+                    this.processIncome();
+                    this.incomeTimer = 0;
+                }
+                
+                // Update progress bar
+                this.updateIncomeBar();
+            }
+
+            updateIncomeBar() {
+                const progress = this.incomeTimer / this.incomeInterval;
+                const barWidth = 150 * progress;
+                
+                // Clear previous fill
+                this.incomeBarFill.clear();
+                
+                // Draw new fill based on progress (updated position and width)
+                this.incomeBarFill.fillStyle(0x00ff00);
+                this.incomeBarFill.fillRect(150, 190, barWidth, 15);
+            }
+
+            updateGameDuration(time) {
+                this.gameDuration = time - this.gameStartTime;
+                
+                // Convert to minutes and seconds
+                const totalSeconds = Math.floor(this.gameDuration / 1000);
+                const minutes = Math.floor(totalSeconds / 60);
+                const seconds = totalSeconds % 60;
+                
+                // Format as M:SS
+                const formattedTime = `${minutes}:${seconds.toString().padStart(2, '0')}`;
+                this.gameDurationText.setText(formattedTime);
+            }
+
+            createHealthBars() {
+                // Player 2 health bar (top left) - red background
+                this.player2HealthBarBg = this.add.graphics();
+                this.player2HealthBarBg.fillStyle(0xff0000);
+                this.player2HealthBarBg.fillRect(10, 10, 150, 20);
+                this.player2HealthBarBg.lineStyle(2, 0xffffff);
+                this.player2HealthBarBg.strokeRect(10, 10, 150, 20);
+
+                this.player2HealthBarFill = this.add.graphics();
+
+                this.add.text(85, 20, 'Top Lane Health', {
+                    fontSize: '10px',
+                    fill: '#000000',
+                    fontFamily: 'monospace'
+                }).setOrigin(0.5);
+
+                // Player 1 health bar (bottom right) - red background
+                this.player1HealthBarBg = this.add.graphics();
+                this.player1HealthBarBg.fillStyle(0xff0000);
+                this.player1HealthBarBg.fillRect(440, 370, 150, 20);
+                this.player1HealthBarBg.lineStyle(2, 0xffffff);
+                this.player1HealthBarBg.strokeRect(440, 370, 150, 20);
+
+                this.player1HealthBarFill = this.add.graphics();
+
+                this.add.text(515, 380, 'Bottom Lane Health', {
+                    fontSize: '10px',
+                    fill: '#000000',
+                    fontFamily: 'monospace'
+                }).setOrigin(0.5);
+            }
+
+            updateHealthBars() {
+                // Update Player 1 health bar (bottom right)
+                const player1HealthPercent = this.lives / 10;
+                const player1BarWidth = 150 * player1HealthPercent;
+                
+                this.player1HealthBarFill.clear();
+                this.player1HealthBarFill.fillStyle(player1HealthPercent > 0.5 ? 0x00ff00 : player1HealthPercent > 0.2 ? 0xffff00 : 0xff0000);
+                this.player1HealthBarFill.fillRect(440, 370, player1BarWidth, 20);
+
+                // Update Player 2 health bar (top left)
+                const player2HealthPercent = this.opponentLives / 10;
+                const player2BarWidth = 150 * player2HealthPercent;
+                
+                this.player2HealthBarFill.clear();
+                this.player2HealthBarFill.fillStyle(player2HealthPercent > 0.5 ? 0x00ff00 : player2HealthPercent > 0.2 ? 0xffff00 : 0xff0000);
+                this.player2HealthBarFill.fillRect(10, 10, player2BarWidth, 20);
+            }
+
+            updateGameDuration(time) {
+                this.gameDuration = time - this.gameStartTime;
+                
+                // Convert to minutes and seconds
+                const totalSeconds = Math.floor(this.gameDuration / 1000);
+                const minutes = Math.floor(totalSeconds / 60);
+                const seconds = totalSeconds % 60;
+                
+                // Format as M:SS
+                const formattedTime = `${minutes}:${seconds.toString().padStart(2, '0')}`;
+                this.gameDurationText.setText(formattedTime);
+            }
+
+            drawPath() {
+                // Draw player path tiles
+                for (let i = 0; i < this.path.length - 1; i++) {
+                    const start = this.path[i];
+                    const end = this.path[i + 1];
+                    
+                    if (start.x === end.x) {
+                        // Vertical path
+                        const minY = Math.min(start.y, end.y);
+                        const maxY = Math.max(start.y, end.y);
+                        for (let y = minY; y <= maxY; y += 20) {
+                            this.add.image(start.x + 10, y + 10, 'path');
+                        }
+                    } else {
+                        // Horizontal path
+                        const minX = Math.min(start.x, end.x);
+                        const maxX = Math.max(start.x, end.x);
+                        for (let x = minX; x <= maxX; x += 20) {
+                            this.add.image(x + 10, start.y + 10, 'path');
+                        }
+                    }
+                }
+            }
+
+            drawOpponentPath() {
+                // Draw opponent path tiles
+                for (let i = 0; i < this.opponentPath.length - 1; i++) {
+                    const start = this.opponentPath[i];
+                    const end = this.opponentPath[i + 1];
+                    
+                    if (start.x === end.x) {
+                        // Vertical path
+                        const minY = Math.min(start.y, end.y);
+                        const maxY = Math.max(start.y, end.y);
+                        for (let y = minY; y <= maxY; y += 20) {
+                            this.add.image(start.x + 10, y + 10, 'path');
+                        }
+                    } else {
+                        // Horizontal path
+                        const minX = Math.min(start.x, end.x);
+                        const maxX = Math.max(start.x, end.x);
+                        for (let x = minX; x <= maxX; x += 20) {
+                            this.add.image(x + 10, start.y + 10, 'path');
+                        }
+                    }
+                }
+            }
+
+            updateButtonCooldowns(delta) {
+                // Update all button cooldowns
+                if (this.lightButtonCooldown > 0) {
+                    this.lightButtonCooldown -= delta;
+                    if (this.lightButtonCooldown <= 0) {
+                        this.lightButtonCooldown = 0;
+                    }
+                }
+                
+                if (this.heavyButtonCooldown > 0) {
+                    this.heavyButtonCooldown -= delta;
+                    if (this.heavyButtonCooldown <= 0) {
+                        this.heavyButtonCooldown = 0;
+                    }
+                }
+                
+                if (this.tankButtonCooldown > 0) {
+                    this.tankButtonCooldown -= delta;
+                    if (this.tankButtonCooldown <= 0) {
+                        this.tankButtonCooldown = 0;
+                    }
+                }
+
+                if (this.opponentLightButtonCooldown > 0) {
+                    this.opponentLightButtonCooldown -= delta;
+                    if (this.opponentLightButtonCooldown <= 0) {
+                        this.opponentLightButtonCooldown = 0;
+                    }
+                }
+                
+                if (this.opponentHeavyButtonCooldown > 0) {
+                    this.opponentHeavyButtonCooldown -= delta;
+                    if (this.opponentHeavyButtonCooldown <= 0) {
+                        this.opponentHeavyButtonCooldown = 0;
+                    }
+                }
+                
+                if (this.opponentTankButtonCooldown > 0) {
+                    this.opponentTankButtonCooldown -= delta;
+                    if (this.opponentTankButtonCooldown <= 0) {
+                        this.opponentTankButtonCooldown = 0;
+                    }
+                }
+
+                this.updateUI();
+            }
+
+            spawnEnemy(targetLane = 'player', enemyType = 'light') {
+                if (targetLane === 'opponent') {
+                    if (enemyType === 'light') {
+                        // You're sending a light enemy to attack the opponent
+                        if (this.money < 5) return;
+                        if (this.enemyLimitCurrent <= 0) return;
+                        if (this.opponentLives <= 0) return;
+                        if (this.lightButtonCooldown > 0) return;
+                        
+                        // Start button cooldown
+                        this.lightButtonCooldown = this.buttonCooldownTime;
+                        
+                        // Deduct cost, increase income by 2, and decrease available enemy slots
+                        this.money -= 5;
+                        this.income += 2;
+                        this.enemyLimitCurrent -= 1;
+                        
+                        // Spawn light blue enemy in OPPONENT'S lane (top) moving toward opponent's base
+                        const enemy = this.add.sprite(this.opponentPath[0].x + 10, this.opponentPath[0].y + 10, 'enemy');
+                        enemy.pathIndex = 0;
+                        enemy.progress = 0;
+                        enemy.health = 2;
+                        enemy.targetLane = 'opponent';
+                        this.opponentEnemies.push(enemy);
+                    } else if (enemyType === 'heavy') {
+                        // You're sending a heavy enemy to attack the opponent
+                        if (this.money < 25) return;
+                        if (this.heavyEnemyLimitCurrent <= 0) return;
+                        if (this.opponentLives <= 0) return;
+                        if (this.heavyButtonCooldown > 0) return;
+                        
+                        // Start button cooldown
+                        this.heavyButtonCooldown = this.buttonCooldownTime;
+                        
+                        // Deduct cost, increase income by 5, and decrease available heavy enemy slots
+                        this.money -= 25;
+                        this.income += 5;
+                        this.heavyEnemyLimitCurrent -= 1;
+                        
+                        // Spawn red heavy enemy in OPPONENT'S lane (top) moving toward opponent's base
+                        const enemy = this.add.sprite(this.opponentPath[0].x + 10, this.opponentPath[0].y + 10, 'heavy-enemy');
+                        enemy.pathIndex = 0;
+                        enemy.progress = 0;
+                        enemy.health = 10;
+                        enemy.targetLane = 'opponent';
+                        this.opponentEnemies.push(enemy);
+                    } else if (enemyType === 'tank') {
+                        // You're sending a tank enemy to attack the opponent
+                        if (this.money < 100) return;
+                        if (this.tankEnemyLimitCurrent <= 0) return;
+                        if (this.opponentLives <= 0) return;
+                        if (this.tankButtonCooldown > 0) return;
+                        
+                        // Start button cooldown
+                        this.tankButtonCooldown = this.buttonCooldownTime;
+                        
+                        // Deduct cost, increase income by 25, and decrease available tank enemy slots
+                        this.money -= 100;
+                        this.income += 25;
+                        this.tankEnemyLimitCurrent -= 1;
+                        
+                        // Spawn black tank enemy in OPPONENT'S lane (top) moving toward opponent's base
+                        const enemy = this.add.sprite(this.opponentPath[0].x + 10, this.opponentPath[0].y + 10, 'tank-enemy');
+                        enemy.pathIndex = 0;
+                        enemy.progress = 0;
+                        enemy.health = 50;
+                        enemy.targetLane = 'opponent';
+                        this.opponentEnemies.push(enemy);
+                    }
+                    
+                    this.updateUI();
+                } else {
+                    if (enemyType === 'light') {
+                        // Opponent is sending a light enemy to attack you
+                        if (this.opponentMoney < 5) return;
+                        if (this.opponentEnemyLimitCurrent <= 0) return;
+                        if (this.lives <= 0) return;
+                        if (this.opponentLightButtonCooldown > 0) return;
+                        
+                        // Start button cooldown
+                        this.opponentLightButtonCooldown = this.buttonCooldownTime;
+                        
+                        // Deduct cost, increase income by 2, and decrease available enemy slots
+                        this.opponentMoney -= 5;
+                        this.opponentIncome += 2;
+                        this.opponentEnemyLimitCurrent -= 1;
+                        
+                        // Spawn light blue enemy in YOUR lane (bottom) moving toward your base
+                        const enemy = this.add.sprite(this.path[0].x + 10, this.path[0].y + 10, 'opponent-enemy');
+                        enemy.pathIndex = 0;
+                        enemy.progress = 0;
+                        enemy.health = 2;
+                        enemy.targetLane = 'player';
+                        this.enemies.push(enemy);
+                    } else if (enemyType === 'heavy') {
+                        // Opponent is sending a heavy enemy to attack you
+                        if (this.opponentMoney < 25) return;
+                        if (this.opponentHeavyEnemyLimitCurrent <= 0) return;
+                        if (this.lives <= 0) return;
+                        if (this.opponentHeavyButtonCooldown > 0) return;
+                        
+                        // Start button cooldown
+                        this.opponentHeavyButtonCooldown = this.buttonCooldownTime;
+                        
+                        // Deduct cost, increase income by 5, and decrease available heavy enemy slots
+                        this.opponentMoney -= 25;
+                        this.opponentIncome += 5;
+                        this.opponentHeavyEnemyLimitCurrent -= 1;
+                        
+                        // Spawn red heavy enemy in YOUR lane (bottom) moving toward your base
+                        const enemy = this.add.sprite(this.path[0].x + 10, this.path[0].y + 10, 'opponent-heavy-enemy');
+                        enemy.pathIndex = 0;
+                        enemy.progress = 0;
+                        enemy.health = 10;
+                        enemy.targetLane = 'player';
+                        this.enemies.push(enemy);
+                    } else if (enemyType === 'tank') {
+                        // Opponent is sending a tank enemy to attack you
+                        if (this.opponentMoney < 100) return;
+                        if (this.opponentTankEnemyLimitCurrent <= 0) return;
+                        if (this.lives <= 0) return;
+                        if (this.opponentTankButtonCooldown > 0) return;
+                        
+                        // Start button cooldown
+                        this.opponentTankButtonCooldown = this.buttonCooldownTime;
+                        
+                        // Deduct cost, increase income by 25, and decrease available tank enemy slots
+                        this.opponentMoney -= 100;
+                        this.opponentIncome += 25;
+                        this.opponentTankEnemyLimitCurrent -= 1;
+                        
+                        // Spawn black tank enemy in YOUR lane (bottom) moving toward your base
+                        const enemy = this.add.sprite(this.path[0].x + 10, this.path[0].y + 10, 'opponent-tank-enemy');
+                        enemy.pathIndex = 0;
+                        enemy.progress = 0;
+                        enemy.health = 50;
+                        enemy.targetLane = 'player';
+                        this.enemies.push(enemy);
+                    }
+                    
+                    this.updateUI();
+                }
+            }
+
+            placeTower(pointer) {
+                const x = Math.floor(pointer.x / 20) * 20 + 10;
+                const y = Math.floor(pointer.y / 20) * 20 + 10;
+
+                // Determine which lane and player based on click position
+                const isBottomLane = y >= 200;
+                
+                // Player 1 (bottom lane) - click in bottom half
+                if (isBottomLane) {
+                    if (this.money < this.towerCost) return;
+                    
+                    // Check if position is on path
+                    if (this.isOnPath(x, y) || this.isOnOpponentPath(x, y)) return;
+
+                    // Check if tower already exists at this position
+                    const allTowers = [...this.towers, ...this.opponentTowers];
+                    if (allTowers.some(tower => Math.abs(tower.x - x) < 20 && Math.abs(tower.y - y) < 20)) {
+                        return;
+                    }
+
+                    const tower = this.add.sprite(x, y, 'tower');
+                    tower.range = 80;
+                    tower.damage = 1;
+                    tower.lastShot = 0;
+                    tower.fireRate = 500;
+                    tower.lane = 'player';
+
+                    this.towers.push(tower);
+                    this.money -= this.towerCost;
+                    this.updateUI();
+                }
+                // Player 2 (top lane) - click in top half
+                else {
+                    if (this.opponentMoney < this.towerCost) return;
+                    
+                    // Check if position is on path
+                    if (this.isOnPath(x, y) || this.isOnOpponentPath(x, y)) return;
+
+                    // Check if tower already exists at this position
+                    const allTowers = [...this.towers, ...this.opponentTowers];
+                    if (allTowers.some(tower => Math.abs(tower.x - x) < 20 && Math.abs(tower.y - y) < 20)) {
+                        return;
+                    }
+
+                    const tower = this.add.sprite(x, y, 'opponent-tower');
+                    tower.range = 80;
+                    tower.damage = 1;
+                    tower.lastShot = 0;
+                    tower.fireRate = 500;
+                    tower.lane = 'opponent';
+
+                    this.opponentTowers.push(tower);
+                    this.opponentMoney -= this.towerCost;
+                    this.updateUI();
+                }
+            }
+
+            // Simulate opponent tower placement
+            isOnPath(x, y) {
+                // Check if coordinates are on the player path
+                const tolerance = 15;
+                
+                for (let i = 0; i < this.path.length - 1; i++) {
+                    const start = this.path[i];
+                    const end = this.path[i + 1];
+                    
+                    if (start.x === end.x) {
+                        if (Math.abs(x - (start.x + 10)) <= tolerance) {
+                            const minY = Math.min(start.y, end.y);
+                            const maxY = Math.max(start.y, end.y);
+                            if (y >= minY && y <= maxY + 20) {
+                                return true;
+                            }
+                        }
+                    } else {
+                        if (Math.abs(y - (start.y + 10)) <= tolerance) {
+                            const minX = Math.min(start.x, end.x);
+                            const maxX = Math.max(start.x, end.x);
+                            if (x >= minX && x <= maxX + 20) {
+                                return true;
+                            }
+                        }
+                    }
+                }
+                return false;
+            }
+
+            isOnOpponentPath(x, y) {
+                // Check if coordinates are on the opponent path
+                const tolerance = 15;
+                
+                for (let i = 0; i < this.opponentPath.length - 1; i++) {
+                    const start = this.opponentPath[i];
+                    const end = this.opponentPath[i + 1];
+                    
+                    if (start.x === end.x) {
+                        if (Math.abs(x - (start.x + 10)) <= tolerance) {
+                            const minY = Math.min(start.y, end.y);
+                            const maxY = Math.max(start.y, end.y);
+                            if (y >= minY && y <= maxY + 20) {
+                                return true;
+                            }
+                        }
+                    } else {
+                        if (Math.abs(y - (start.y + 10)) <= tolerance) {
+                            const minX = Math.min(start.x, end.x);
+                            const maxX = Math.max(start.x, end.x);
+                            if (x >= minX && x <= maxX + 20) {
+                                return true;
+                            }
+                        }
+                    }
+                }
+                return false;
+            }
+
+            updateEnemyLimitTimer(delta) {
+                this.enemyLimitTimer += delta;
+                
+                if (this.enemyLimitTimer >= this.enemyLimitInterval) {
+                    // Regenerate enemy limits every 2 seconds, up to maximum of 10
+                    if (this.enemyLimitCurrent < this.enemyLimitMax) {
+                        this.enemyLimitCurrent++;
+                    }
+                    if (this.opponentEnemyLimitCurrent < this.enemyLimitMax) {
+                        this.opponentEnemyLimitCurrent++;
+                    }
+                    
+                    this.enemyLimitTimer = 0;
+                    this.updateUI();
+                }
+
+                // Update heavy enemy limits
+                this.heavyEnemyLimitTimer += delta;
+                
+                if (this.heavyEnemyLimitTimer >= this.heavyEnemyLimitInterval) {
+                    // Regenerate heavy enemy limits every 5 seconds, up to maximum of 5
+                    if (this.heavyEnemyLimitCurrent < this.heavyEnemyLimitMax) {
+                        this.heavyEnemyLimitCurrent++;
+                    }
+                    if (this.opponentHeavyEnemyLimitCurrent < this.heavyEnemyLimitMax) {
+                        this.opponentHeavyEnemyLimitCurrent++;
+                    }
+                    
+                    this.heavyEnemyLimitTimer = 0;
+                    this.updateUI();
+                }
+
+                // Update tank enemy limits
+                this.tankEnemyLimitTimer += delta;
+                
+                if (this.tankEnemyLimitTimer >= this.tankEnemyLimitInterval) {
+                    // Regenerate tank enemy limits every 10 seconds, up to maximum of 2
+                    if (this.tankEnemyLimitCurrent < this.tankEnemyLimitMax) {
+                        this.tankEnemyLimitCurrent++;
+                    }
+                    if (this.opponentTankEnemyLimitCurrent < this.tankEnemyLimitMax) {
+                        this.opponentTankEnemyLimitCurrent++;
+                    }
+                    
+                    this.tankEnemyLimitTimer = 0;
+                    this.updateUI();
+                }
+            }
+
+            update(time, delta) {
+                this.updateEnemies(delta);
+                this.updateOpponentEnemies(delta);
+                this.updateTowers(time);
+                this.updateOpponentTowers(time);
+                this.updateBullets(delta);
+                this.updateOpponentBullets(delta);
+                
+                // Update income timer
+                this.updateIncomeTimer(delta);
+                
+                // Update enemy limit timer
+                this.updateEnemyLimitTimer(delta);
+
+                // Update button cooldowns
+                this.updateButtonCooldowns(delta);
+
+                // Update game duration
+                this.updateGameDuration(time);
+            }
+
+            updateEnemies(delta) {
+                for (let i = this.enemies.length - 1; i >= 0; i--) {
+                    const enemy = this.enemies[i];
+                    
+                    if (enemy.pathIndex >= this.path.length - 1) {
+                        // Enemy reached the end - damages player (you)
+                        this.lives--;
+                        enemy.destroy();
+                        this.enemies.splice(i, 1);
+                        this.updateUI();
+                        continue;
+                    }
+
+                    const currentPoint = this.path[enemy.pathIndex];
+                    const nextPoint = this.path[enemy.pathIndex + 1];
+                    
+                    const dx = nextPoint.x - currentPoint.x;
+                    const dy = nextPoint.y - currentPoint.y;
+                    const distance = Math.sqrt(dx * dx + dy * dy);
+                    
+                    enemy.progress += this.enemySpeed * delta / 1000;
+                    
+                    if (enemy.progress >= distance) {
+                        enemy.progress = 0;
+                        enemy.pathIndex++;
+                    }
+                    
+                    if (enemy.pathIndex < this.path.length - 1) {
+                        const t = enemy.progress / distance;
+                        enemy.x = currentPoint.x + dx * t + 10;
+                        enemy.y = currentPoint.y + dy * t + 10;
+                    }
+                }
+            }
+
+            updateOpponentEnemies(delta) {
+                for (let i = this.opponentEnemies.length - 1; i >= 0; i--) {
+                    const enemy = this.opponentEnemies[i];
+                    
+                    if (enemy.pathIndex >= this.opponentPath.length - 1) {
+                        // Enemy reached the end - damages opponent
+                        this.opponentLives--;
+                        enemy.destroy();
+                        this.opponentEnemies.splice(i, 1);
+                        this.updateUI();
+                        continue;
+                    }
+
+                    const currentPoint = this.opponentPath[enemy.pathIndex];
+                    const nextPoint = this.opponentPath[enemy.pathIndex + 1];
+                    
+                    const dx = nextPoint.x - currentPoint.x;
+                    const dy = nextPoint.y - currentPoint.y;
+                    const distance = Math.sqrt(dx * dx + dy * dy);
+                    
+                    enemy.progress += this.enemySpeed * delta / 1000;
+                    
+                    if (enemy.progress >= distance) {
+                        enemy.progress = 0;
+                        enemy.pathIndex++;
+                    }
+                    
+                    if (enemy.pathIndex < this.opponentPath.length - 1) {
+                        const t = enemy.progress / distance;
+                        enemy.x = currentPoint.x + dx * t + 10;
+                        enemy.y = currentPoint.y + dy * t + 10;
+                    }
+                }
+            }
+
+            updateTowers(time) {
+                for (const tower of this.towers) {
+                    if (time - tower.lastShot > tower.fireRate) {
+                        // Player towers should target blue enemies in player's lane (coming toward player)
+                        const target = this.findClosestOpponentEnemy(tower);
+                        if (target) {
+                            this.shootAt(tower, target);
+                            tower.lastShot = time;
+                        }
+                    }
+                }
+            }
+
+            updateOpponentTowers(time) {
+                for (const tower of this.opponentTowers) {
+                    if (time - tower.lastShot > tower.fireRate) {
+                        let shouldShoot = false;
+                        
+                        // Check if we have a current target
+                        if (tower.currentTarget && tower.currentTarget.active) {
+                            const distance = Phaser.Math.Distance.Between(tower.x, tower.y, tower.currentTarget.x, tower.currentTarget.y);
+                            if (distance <= tower.range) {
+                                // Target is still in range - keep shooting at it
+                                this.shootAtOpponent(tower, tower.currentTarget);
+                                shouldShoot = true;
+                            } else {
+                                // Target is out of range - clear it
+                                tower.currentTarget = null;
+                            }
+                        }
+                        
+                        // Only look for a new target if we don't have one or it went out of range
+                        if (!shouldShoot && !tower.currentTarget) {
+                            const newTarget = this.findClosestPlayerEnemy(tower);
+                            if (newTarget) {
+                                tower.currentTarget = newTarget;
+                                this.shootAtOpponent(tower, newTarget);
+                                shouldShoot = true;
+                            }
+                        }
+                        
+                        if (shouldShoot) {
+                            tower.lastShot = time;
+                        }
+                    }
+                }
+            }
+
+            findClosestOpponentEnemy(tower) {
+                let closest = null;
+                let closestDistance = tower.range;
+
+                // Player towers target blue enemies (enemies) that are coming toward the player in player's lane
+                for (const enemy of this.enemies) {
+                    const distance = Phaser.Math.Distance.Between(tower.x, tower.y, enemy.x, enemy.y);
+                    if (distance <= closestDistance) {
+                        closest = enemy;
+                        closestDistance = distance;
+                    }
+                }
+
+                return closest;
+            }
+
+            findClosestPlayerEnemy(tower) {
+                let closest = null;
+                let closestDistance = tower.range;
+
+                // Opponent towers target red enemies (opponentEnemies) that are coming toward the opponent in opponent's lane
+                for (const enemy of this.opponentEnemies) {
+                    const distance = Phaser.Math.Distance.Between(tower.x, tower.y, enemy.x, enemy.y);
+                    if (distance <= closestDistance) {
+                        closest = enemy;
+                        closestDistance = distance;
+                    }
+                }
+
+                return closest;
+            }
+
+            shootAt(tower, target) {
+                const bullet = this.add.sprite(tower.x, tower.y, 'bullet');
+                bullet.target = target;
+                bullet.speed = 200;
+                bullet.damage = tower.damage;
+                bullet.lane = 'player';
+                bullet.fromTower = tower; // Track which tower shot this bullet
+                this.bullets.push(bullet);
+            }
+
+            shootAtOpponent(tower, target) {
+                const bullet = this.add.sprite(tower.x, tower.y, 'bullet');
+                bullet.target = target;
+                bullet.speed = 200;
+                bullet.damage = tower.damage;
+                bullet.lane = 'opponent';
+                bullet.fromTower = tower; // Track which tower shot this bullet
+                this.opponentBullets.push(bullet);
+            }
+
+            updateBullets(delta) {
+                for (let i = this.bullets.length - 1; i >= 0; i--) {
+                    const bullet = this.bullets[i];
+                    const target = bullet.target;
+
+                    if (!target || !target.active) {
+                        bullet.destroy();
+                        this.bullets.splice(i, 1);
+                        continue;
+                    }
+
+                    const dx = target.x - bullet.x;
+                    const dy = target.y - bullet.y;
+                    const distance = Math.sqrt(dx * dx + dy * dy);
+
+                    if (distance < 5) {
+                        // Hit target
+                        target.health -= bullet.damage;
+                        if (target.health <= 0) {
+                            // Clear this target from any towers that were targeting it
+                            this.towers.forEach(tower => {
+                                if (tower.currentTarget === target) {
+                                    tower.currentTarget = null;
+                                }
+                            });
+                            
+                            // Determine reward based on enemy sprite type
+                            let reward = 5; // Default for light enemies
+                            if (target.texture.key === 'heavy-enemy' || target.texture.key === 'opponent-heavy-enemy') {
+                                reward = 10;
+                            } else if (target.texture.key === 'tank-enemy' || target.texture.key === 'opponent-tank-enemy') {
+                                reward = 30;
+                            }
+                            
+                            this.money += reward;
+                            // Show floating income text
+                            this.showIncomeText(target.x, target.y, '+' + reward);
+                            target.destroy();
+                            this.enemies = this.enemies.filter(e => e !== target);
+                            this.updateUI();
+                        }
+                        bullet.destroy();
+                        this.bullets.splice(i, 1);
+                    } else {
+                        // Move bullet
+                        const moveX = (dx / distance) * bullet.speed * delta / 1000;
+                        const moveY = (dy / distance) * bullet.speed * delta / 1000;
+                        bullet.x += moveX;
+                        bullet.y += moveY;
+                    }
+                }
+            }
+
+            updateOpponentBullets(delta) {
+                for (let i = this.opponentBullets.length - 1; i >= 0; i--) {
+                    const bullet = this.opponentBullets[i];
+                    const target = bullet.target;
+
+                    if (!target || !target.active) {
+                        bullet.destroy();
+                        this.opponentBullets.splice(i, 1);
+                        continue;
+                    }
+
+                    const dx = target.x - bullet.x;
+                    const dy = target.y - bullet.y;
+                    const distance = Math.sqrt(dx * dx + dy * dy);
+
+                    if (distance < 5) {
+                        // Hit target
+                        target.health -= bullet.damage;
+                        if (target.health <= 0) {
+                            // Clear this target from any towers that were targeting it
+                            this.opponentTowers.forEach(tower => {
+                                if (tower.currentTarget === target) {
+                                    tower.currentTarget = null;
+                                }
+                            });
+                            
+                            // Determine reward based on enemy sprite type
+                            let reward = 5; // Default for light enemies
+                            if (target.texture.key === 'heavy-enemy' || target.texture.key === 'opponent-heavy-enemy') {
+                                reward = 10;
+                            } else if (target.texture.key === 'tank-enemy' || target.texture.key === 'opponent-tank-enemy') {
+                                reward = 30;
+                            }
+                            
+                            this.opponentMoney += reward;
+                            // Show floating income text
+                            this.showIncomeText(target.x, target.y, '+' + reward);
+                            target.destroy();
+                            this.opponentEnemies = this.opponentEnemies.filter(e => e !== target);
+                            this.updateUI();
+                        }
+                        bullet.destroy();
+                        this.opponentBullets.splice(i, 1);
+                    } else {
+                        // Move bullet
+                        const moveX = (dx / distance) * bullet.speed * delta / 1000;
+                        const moveY = (dy / distance) * bullet.speed * delta / 1000;
+                        bullet.x += moveX;
+                        bullet.y += moveY;
+                    }
+                }
+            }
+
+            updateUI() {
+                document.getElementById('money').textContent = this.money;
+                document.getElementById('income').textContent = this.income;
+                document.getElementById('enemy-limit-btn').textContent = this.enemyLimitCurrent;
+                document.getElementById('heavy-enemy-limit-btn').textContent = this.heavyEnemyLimitCurrent;
+                document.getElementById('tank-enemy-limit-btn').textContent = this.tankEnemyLimitCurrent;
+                document.getElementById('opponent-money').textContent = this.opponentMoney;
+                document.getElementById('opponent-income').textContent = this.opponentIncome;
+                document.getElementById('opponent-enemy-limit-btn').textContent = this.opponentEnemyLimitCurrent;
+                document.getElementById('opponent-heavy-enemy-limit-btn').textContent = this.opponentHeavyEnemyLimitCurrent;
+                document.getElementById('opponent-tank-enemy-limit-btn').textContent = this.opponentTankEnemyLimitCurrent;
+                
+                // Update button styles based on cooldowns
+                this.updateButtonStyles();
+                
+                // Update health bars
+                this.updateHealthBars();
+                
+                if (this.lives <= 0) {
+                    this.add.text(300, 200, 'YOU LOST!', {
+                        fontSize: '32px',
+                        fill: '#ff0000',
+                        fontFamily: 'monospace'
+                    }).setOrigin(0.5);
+                } else if (this.opponentLives <= 0) {
+                    this.add.text(300, 200, 'YOU WON!', {
+                        fontSize: '32px',
+                        fill: '#00ff00',
+                        fontFamily: 'monospace'
+                    }).setOrigin(0.5);
+                }
+            }
+
+            updateButtonStyles() {
+                // Player 1 buttons
+                const lightBtn = document.querySelector('button[onclick="spawnEnemyManually(\'opponent\', \'light\')"]');
+                const heavyBtn = document.querySelector('button[onclick="spawnEnemyManually(\'opponent\', \'heavy\')"]');
+                const tankBtn = document.querySelector('button[onclick="spawnEnemyManually(\'opponent\', \'tank\')"]');
+
+                // Player 2 buttons
+                const opponentLightBtn = document.querySelector('button[onclick="spawnEnemyManually(\'player\', \'light\')"]');
+                const opponentHeavyBtn = document.querySelector('button[onclick="spawnEnemyManually(\'player\', \'heavy\')"]');
+                const opponentTankBtn = document.querySelector('button[onclick="spawnEnemyManually(\'player\', \'tank\')"]');
+
+                // Update Player 1 light button
+                if (lightBtn) {
+                    if (this.lightButtonCooldown > 0) {
+                        const progress = 1 - (this.lightButtonCooldown / this.buttonCooldownTime);
+                        lightBtn.style.background = `linear-gradient(to right, #4a90e2 ${progress * 100}%, #87CEEB ${progress * 100}%)`;
+                        lightBtn.style.pointerEvents = 'none';
+                    } else {
+                        lightBtn.style.background = '#87CEEB';
+                        lightBtn.style.pointerEvents = 'auto';
+                    }
+                }
+
+                // Update Player 1 heavy button
+                if (heavyBtn) {
+                    if (this.heavyButtonCooldown > 0) {
+                        const progress = 1 - (this.heavyButtonCooldown / this.buttonCooldownTime);
+                        heavyBtn.style.background = `linear-gradient(to right, #cc0000 ${progress * 100}%, #ff0000 ${progress * 100}%)`;
+                        heavyBtn.style.pointerEvents = 'none';
+                    } else {
+                        heavyBtn.style.background = '#ff0000';
+                        heavyBtn.style.pointerEvents = 'auto';
+                    }
+                }
+
+                // Update Player 1 tank button
+                if (tankBtn) {
+                    if (this.tankButtonCooldown > 0) {
+                        const progress = 1 - (this.tankButtonCooldown / this.buttonCooldownTime);
+                        tankBtn.style.background = `linear-gradient(to right, #333333 ${progress * 100}%, #000000 ${progress * 100}%)`;
+                        tankBtn.style.pointerEvents = 'none';
+                    } else {
+                        tankBtn.style.background = '#000000';
+                        tankBtn.style.pointerEvents = 'auto';
+                    }
+                }
+
+                // Update Player 2 light button
+                if (opponentLightBtn) {
+                    if (this.opponentLightButtonCooldown > 0) {
+                        const progress = 1 - (this.opponentLightButtonCooldown / this.buttonCooldownTime);
+                        opponentLightBtn.style.background = `linear-gradient(to right, #4a90e2 ${progress * 100}%, #87CEEB ${progress * 100}%)`;
+                        opponentLightBtn.style.pointerEvents = 'none';
+                    } else {
+                        opponentLightBtn.style.background = '#87CEEB';
+                        opponentLightBtn.style.pointerEvents = 'auto';
+                    }
+                }
+
+                // Update Player 2 heavy button
+                if (opponentHeavyBtn) {
+                    if (this.opponentHeavyButtonCooldown > 0) {
+                        const progress = 1 - (this.opponentHeavyButtonCooldown / this.buttonCooldownTime);
+                        opponentHeavyBtn.style.background = `linear-gradient(to right, #cc0000 ${progress * 100}%, #ff0000 ${progress * 100}%)`;
+                        opponentHeavyBtn.style.pointerEvents = 'none';
+                    } else {
+                        opponentHeavyBtn.style.background = '#ff0000';
+                        opponentHeavyBtn.style.pointerEvents = 'auto';
+                    }
+                }
+
+                // Update Player 2 tank button
+                if (opponentTankBtn) {
+                    if (this.opponentTankButtonCooldown > 0) {
+                        const progress = 1 - (this.opponentTankButtonCooldown / this.buttonCooldownTime);
+                        opponentTankBtn.style.background = `linear-gradient(to right, #333333 ${progress * 100}%, #000000 ${progress * 100}%)`;
+                        opponentTankBtn.style.pointerEvents = 'none';
+                    } else {
+                        opponentTankBtn.style.background = '#000000';
+                        opponentTankBtn.style.pointerEvents = 'auto';
+                    }
+                }
+            }
+
+            showIncomeText(x, y, text) {
+                // Create floating income text
+                const incomeText = this.add.text(x, y, text, {
+                    fontSize: '14px',
+                    fill: '#00ff00',
+                    fontFamily: 'monospace',
+                    fontStyle: 'bold'
+                });
+
+                // Animate the text floating upward and fading out
+                this.tweens.add({
+                    targets: incomeText,
+                    y: y - 40,
+                    alpha: 0,
+                    duration: 1000,
+                    ease: 'Power2',
+                    onComplete: () => {
+                        incomeText.destroy();
+                    }
+                });
+            }
+        }
+
+        const config = {
+            type: Phaser.AUTO,
+            width: 600,
+            height: 400,
+            parent: 'game',
+            backgroundColor: '#2d5016',
+            scene: TowerDefenseGame,
+            pixelArt: true
+        };
+
+        const game = new Phaser.Game(config);
+        
+        // Global function to spawn enemy manually
+        function spawnEnemyManually(targetLane, enemyType = 'light') {
+            const scene = game.scene.getScene('TowerDefenseGame');
+            if (scene && scene.lives > 0 && scene.opponentLives > 0) {
+                scene.spawnEnemy(targetLane, enemyType);
+            }
+        }
+    </script>
+</body>
+</html>

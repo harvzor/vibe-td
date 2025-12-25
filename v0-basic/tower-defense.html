@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tower Defense Game</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background: #222;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            font-family: monospace;
+        }
+        #game-container {
+            background: #333;
+            padding: 10px;
+            border: 2px solid #555;
+        }
+        #ui {
+            color: white;
+            margin-top: 10px;
+            text-align: center;
+        }
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/phaser@3.70.0/dist/phaser.min.js"></script>
+</head>
+<body>
+    <div id="game-container">
+        <div id="game"></div>
+        <div id="ui">
+            <div>Lives: <span id="lives">10</span> | Money: <span id="money">200</span></div>
+            <div>Click to place towers (Cost: 50)</div>
+            <button id="spawn-enemy" onclick="spawnEnemyManually()">Send Enemy</button>
+        </div>
+    </div>
+
+    <script>
+        class TowerDefenseGame extends Phaser.Scene {
+            constructor() {
+                super({ key: 'TowerDefenseGame' });
+                this.lives = 10;
+                this.money = 200;
+                this.enemies = [];
+                this.towers = [];
+                this.bullets = [];
+                this.enemySpeed = 50;
+                this.towerCost = 50;
+                
+                // Path points (simple L-shaped path)
+                this.path = [
+                    { x: 0, y: 200 },
+                    { x: 300, y: 200 },
+                    { x: 300, y: 100 },
+                    { x: 600, y: 100 }
+                ];
+            }
+
+            preload() {
+                // Create simple pixel art sprites
+                this.createPixelSprites();
+            }
+
+            create() {
+                // Create path visualization
+                this.drawPath();
+
+                // Handle tower placement
+                this.input.on('pointerdown', this.placeTower, this);
+
+                // Update UI
+                this.updateUI();
+            }
+
+            createPixelSprites() {
+                // Create enemy sprite (red 16x16 square)
+                const enemyGraphics = this.add.graphics();
+                enemyGraphics.fillStyle(0xff0000);
+                enemyGraphics.fillRect(0, 0, 16, 16);
+                enemyGraphics.generateTexture('enemy', 16, 16);
+                enemyGraphics.destroy();
+
+                // Create tower sprite (gray 20x20 square)
+                const towerGraphics = this.add.graphics();
+                towerGraphics.fillStyle(0x888888);
+                towerGraphics.fillRect(0, 0, 20, 20);
+                towerGraphics.generateTexture('tower', 20, 20);
+                towerGraphics.destroy();
+
+                // Create bullet sprite (yellow 4x4 square)
+                const bulletGraphics = this.add.graphics();
+                bulletGraphics.fillStyle(0xffff00);
+                bulletGraphics.fillRect(0, 0, 4, 4);
+                bulletGraphics.generateTexture('bullet', 4, 4);
+                bulletGraphics.destroy();
+
+                // Create path tile (brown 20x20 square)
+                const pathGraphics = this.add.graphics();
+                pathGraphics.fillStyle(0x8B4513);
+                pathGraphics.fillRect(0, 0, 20, 20);
+                pathGraphics.generateTexture('path', 20, 20);
+                pathGraphics.destroy();
+            }
+
+            drawPath() {
+                // Draw path tiles
+                for (let i = 0; i < this.path.length - 1; i++) {
+                    const start = this.path[i];
+                    const end = this.path[i + 1];
+                    
+                    if (start.x === end.x) {
+                        // Vertical path
+                        const minY = Math.min(start.y, end.y);
+                        const maxY = Math.max(start.y, end.y);
+                        for (let y = minY; y <= maxY; y += 20) {
+                            this.add.image(start.x + 10, y + 10, 'path');
+                        }
+                    } else {
+                        // Horizontal path
+                        const minX = Math.min(start.x, end.x);
+                        const maxX = Math.max(start.x, end.x);
+                        for (let x = minX; x <= maxX; x += 20) {
+                            this.add.image(x + 10, start.y + 10, 'path');
+                        }
+                    }
+                }
+            }
+
+            spawnEnemy() {
+                if (this.lives <= 0) return;
+
+                const enemy = this.add.sprite(this.path[0].x, this.path[0].y, 'enemy');
+                enemy.pathIndex = 0;
+                enemy.progress = 0;
+                enemy.health = 3;
+                this.enemies.push(enemy);
+            }
+
+            placeTower(pointer) {
+                if (this.money < this.towerCost) return;
+
+                const x = Math.floor(pointer.x / 20) * 20 + 10;
+                const y = Math.floor(pointer.y / 20) * 20 + 10;
+
+                // Check if position is on path
+                if (this.isOnPath(x, y)) return;
+
+                // Check if tower already exists at this position
+                if (this.towers.some(tower => Math.abs(tower.x - x) < 20 && Math.abs(tower.y - y) < 20)) {
+                    return;
+                }
+
+                const tower = this.add.sprite(x, y, 'tower');
+                tower.range = 80;
+                tower.damage = 1;
+                tower.lastShot = 0;
+                tower.fireRate = 500;
+                this.towers.push(tower);
+
+                this.money -= this.towerCost;
+                this.updateUI();
+            }
+
+            isOnPath(x, y) {
+                // Check if coordinates are on the path
+                const tolerance = 15;
+                
+                for (let i = 0; i < this.path.length - 1; i++) {
+                    const start = this.path[i];
+                    const end = this.path[i + 1];
+                    
+                    if (start.x === end.x) {
+                        // Vertical path
+                        if (Math.abs(x - (start.x + 10)) <= tolerance) {
+                            const minY = Math.min(start.y, end.y);
+                            const maxY = Math.max(start.y, end.y);
+                            if (y >= minY && y <= maxY + 20) {
+                                return true;
+                            }
+                        }
+                    } else {
+                        // Horizontal path
+                        if (Math.abs(y - (start.y + 10)) <= tolerance) {
+                            const minX = Math.min(start.x, end.x);
+                            const maxX = Math.max(start.x, end.x);
+                            if (x >= minX && x <= maxX + 20) {
+                                return true;
+                            }
+                        }
+                    }
+                }
+                return false;
+            }
+
+            update(time, delta) {
+                this.updateEnemies(delta);
+                this.updateTowers(time);
+                this.updateBullets(delta);
+                this.checkCollisions();
+            }
+
+            updateEnemies(delta) {
+                for (let i = this.enemies.length - 1; i >= 0; i--) {
+                    const enemy = this.enemies[i];
+                    
+                    if (enemy.pathIndex >= this.path.length - 1) {
+                        // Enemy reached the end
+                        this.lives--;
+                        enemy.destroy();
+                        this.enemies.splice(i, 1);
+                        this.updateUI();
+                        continue;
+                    }
+
+                    const currentPoint = this.path[enemy.pathIndex];
+                    const nextPoint = this.path[enemy.pathIndex + 1];
+                    
+                    const dx = nextPoint.x - currentPoint.x;
+                    const dy = nextPoint.y - currentPoint.y;
+                    const distance = Math.sqrt(dx * dx + dy * dy);
+                    
+                    enemy.progress += this.enemySpeed * delta / 1000;
+                    
+                    if (enemy.progress >= distance) {
+                        enemy.progress = 0;
+                        enemy.pathIndex++;
+                    }
+                    
+                    if (enemy.pathIndex < this.path.length - 1) {
+                        const t = enemy.progress / distance;
+                        enemy.x = currentPoint.x + dx * t;
+                        enemy.y = currentPoint.y + dy * t;
+                    }
+                }
+            }
+
+            updateTowers(time) {
+                for (const tower of this.towers) {
+                    if (time - tower.lastShot > tower.fireRate) {
+                        const target = this.findClosestEnemy(tower);
+                        if (target) {
+                            this.shootAt(tower, target);
+                            tower.lastShot = time;
+                        }
+                    }
+                }
+            }
+
+            findClosestEnemy(tower) {
+                let closest = null;
+                let closestDistance = tower.range;
+
+                for (const enemy of this.enemies) {
+                    const distance = Phaser.Math.Distance.Between(tower.x, tower.y, enemy.x, enemy.y);
+                    if (distance <= closestDistance) {
+                        closest = enemy;
+                        closestDistance = distance;
+                    }
+                }
+
+                return closest;
+            }
+
+            shootAt(tower, target) {
+                const bullet = this.add.sprite(tower.x, tower.y, 'bullet');
+                bullet.target = target;
+                bullet.speed = 200;
+                bullet.damage = tower.damage;
+                this.bullets.push(bullet);
+            }
+
+            updateBullets(delta) {
+                for (let i = this.bullets.length - 1; i >= 0; i--) {
+                    const bullet = this.bullets[i];
+                    const target = bullet.target;
+
+                    if (!target || !target.active) {
+                        bullet.destroy();
+                        this.bullets.splice(i, 1);
+                        continue;
+                    }
+
+                    const dx = target.x - bullet.x;
+                    const dy = target.y - bullet.y;
+                    const distance = Math.sqrt(dx * dx + dy * dy);
+
+                    if (distance < 5) {
+                        // Hit target
+                        target.health -= bullet.damage;
+                        if (target.health <= 0) {
+                            this.money += 10;
+                            target.destroy();
+                            this.enemies = this.enemies.filter(e => e !== target);
+                            this.updateUI();
+                        }
+                        bullet.destroy();
+                        this.bullets.splice(i, 1);
+                    } else {
+                        // Move bullet
+                        const moveX = (dx / distance) * bullet.speed * delta / 1000;
+                        const moveY = (dy / distance) * bullet.speed * delta / 1000;
+                        bullet.x += moveX;
+                        bullet.y += moveY;
+                    }
+                }
+            }
+
+            checkCollisions() {
+                // Already handled in updateBullets
+            }
+
+            updateUI() {
+                document.getElementById('lives').textContent = this.lives;
+                document.getElementById('money').textContent = this.money;
+                
+                if (this.lives <= 0) {
+                    this.add.text(300, 200, 'GAME OVER', {
+                        fontSize: '32px',
+                        fill: '#ff0000',
+                        fontFamily: 'monospace'
+                    }).setOrigin(0.5);
+                }
+            }
+        }
+
+        const config = {
+            type: Phaser.AUTO,
+            width: 600,
+            height: 400,
+            parent: 'game',
+            backgroundColor: '#2d5016',
+            scene: TowerDefenseGame,
+            pixelArt: true
+        };
+
+        const game = new Phaser.Game(config);
+        
+        // Global function to spawn enemy manually
+        function spawnEnemyManually() {
+            const scene = game.scene.getScene('TowerDefenseGame');
+            if (scene && scene.lives > 0) {
+                scene.spawnEnemy();
+            }
+        }
+    </script>
+</body>
+</html>
